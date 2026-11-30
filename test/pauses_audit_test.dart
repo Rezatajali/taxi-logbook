@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_logbook/logbook.dart';
 import 'package:taxi_logbook/main.dart';
 import 'package:taxi_logbook/pauses.dart';
+import 'package:taxi_logbook/pause_screen.dart';
 import 'package:taxi_logbook/store.dart';
 
 void main() {
@@ -53,9 +54,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
     final store = LogbookStore(await SharedPreferences.getInstance())..load();
-    await tester.pumpWidget(LogbookApp(store: store));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Schichten'));
+    // Breaks are hidden in the app UI; the component itself still works.
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: ListenableBuilder(listenable: store, builder: (_, _) => PausesPanel(store: store))))));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('start-pause')));
     await tester.tap(find.byKey(const Key('start-pause')));

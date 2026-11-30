@@ -27,6 +27,7 @@ import 'pdf_report.dart';
 import 'package:printing/printing.dart';
 import 'shifts.dart';
 import 'shift_rules.dart';
+import 'shift_panel.dart';
 
 // Colours follow the active light/dark palette (see palette.dart).
 Color get ink => palette.ink;
@@ -362,9 +363,8 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
                     child: Text(tr('Änderungen warten auf Synchronisierung. Bitte Internetverbindung herstellen.'))),
                   switch (tab) {
                     0 => tripsPage(),
-                    1 => PausesPanel(store: widget.store),
-                    2 => monthPage(),
-                    3 => ExtrasPage(store: widget.store),
+                    1 => monthPage(),
+                    2 => ExtrasPage(store: widget.store),
                     _ => settingsPage(),
                   },
                 ]),
@@ -389,7 +389,6 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
             destinations: [
               NavigationDestination(icon: Icon(Icons.local_taxi_outlined),
                   selectedIcon: Icon(Icons.local_taxi), label: tr('Fahrten')),
-              NavigationDestination(icon: Icon(Icons.pause_circle_outline), label: tr('Schichten')),
               NavigationDestination(icon: Icon(Icons.bar_chart), label: tr('Monat')),
               NavigationDestination(icon: Icon(Icons.auto_awesome_outlined), label: tr('Extras')),
               NavigationDestination(icon: Icon(Icons.person_outline), label: tr('Profil')),
@@ -624,6 +623,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
       ..sort((a, b) => b.at.compareTo(a.at));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       title(tr('Deine Fahrten'), tr('Dein Tag. Jede Fahrt im Blick.')),
+      shiftBar(),
       if (widget.store.ready && pendingDateRepairs.isNotEmpty) Card(
         key: const Key('date-repair-banner'),
         color: Colors.amber.withValues(alpha: 0.18),
@@ -659,7 +659,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
         (tr('Uber Bar'), money(daily.uberCashCents), Icons.local_taxi_outlined),
         (tr('Trinkgeld heute'), money(daily.tipCents), Icons.volunteer_activism_outlined),
       ]),
-      dailyGoal(daily.totalCents),
+      goals(daily.totalCents),
       const SizedBox(height: 16),
       Theme(data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(key: const Key('fare-filters'),
@@ -725,6 +725,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
       ]),
       const SizedBox(height: 12),
       weekCompare(),
+      insightsCard(),
       heroCard(tr('Monatsumsatz'), summary.totalCents,
           '${summary.trips.length} Fahrten · ${summary.workingDays} Tage mit Fahrten'),
       metrics([
@@ -827,12 +828,16 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> changeDailyGoal() async {
-    final store = widget.store;
-    final controller = TextEditingController(text: store.dailyGoalCents == 0 ? ''
-        : (store.dailyGoalCents / 100).toStringAsFixed(2).replaceAll('.', ','));
+  Future<void> changeDailyGoal() => changeGoal(tr('Tagesziel'), widget.store.dailyGoalCents,
+      widget.store.setDailyGoalCents);
+  Future<void> changeWeeklyGoal() => changeGoal(tr('Wochenziel'), widget.store.weeklyGoalCents,
+      widget.store.setWeeklyGoalCents);
+
+  Future<void> changeGoal(String title, int current, Future<void> Function(int) save) async {
+    final controller = TextEditingController(text: current == 0 ? ''
+        : (current / 100).toStringAsFixed(2).replaceAll('.', ','));
     final value = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
-      title: Text(tr('Tagesziel')),
+      title: Text(title),
       content: TextField(key: const Key('daily-goal-input'), controller: controller, autofocus: true,
         keyboardType: TextInputType.number, inputFormatters: const [CentsInputFormatter()],
         decoration: InputDecoration(labelText: tr('Betrag'), suffixText: '€',
@@ -844,32 +849,107 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
       ],
     ));
     if (value == null || !mounted) return;
-    await store.setDailyGoalCents(value.trim().isEmpty ? 0 : (parseCents(value) ?? 0));
+    await save(value.trim().isEmpty ? 0 : (parseCents(value) ?? 0));
   }
 
-  /// Progress toward the daily goal on the Fahrten page (#4).
-  Widget dailyGoal(int revenue) {
-    final goal = widget.store.dailyGoalCents;
-    if (goal <= 0) return const SizedBox.shrink();
-    final reached = revenue >= goal;
+  Widget goalBar(Key key, String label, int value, int goal) {
+    final reached = value >= goal;
+    return Column(key: key, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Icon(reached ? Icons.emoji_events : Icons.flag_outlined, size: 20,
+          color: reached ? palette.money : primary),
+        const SizedBox(width: 8),
+        Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800))),
+        Text('${money(value)} / ${money(goal)}', style: TextStyle(color: muted)),
+      ]),
+      const SizedBox(height: 8),
+      ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(
+        value: (value / goal).clamp(0, 1).toDouble(), minHeight: 10,
+        color: reached ? palette.money : primary,
+        backgroundColor: primary.withValues(alpha: 0.15))),
+    ]);
+  }
+
+  /// Daily and weekly goals with a streak (Fahrten page).
+  Widget goals(int todayRevenue) {
+    final store = widget.store;
+    final daily = store.dailyGoalCents, weekly = store.weeklyGoalCents;
+    if (daily <= 0 && weekly <= 0) return const SizedBox.shrink();
+    final today = DateTime.now();
+    final week = weekRevenue(store.trips, weekStart(today), store.shifts);
+    final streak = goalStreak(store.trips, store.shifts, daily, today);
     return Container(
-      key: const Key('daily-goal'),
+      key: const Key('goals'),
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(18)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (daily > 0) goalBar(const Key('daily-goal'),
+          todayRevenue >= daily ? tr('Tagesziel erreicht!') : tr('Tagesziel'), todayRevenue, daily),
+        if (daily > 0 && weekly > 0) const SizedBox(height: 14),
+        if (weekly > 0) goalBar(const Key('weekly-goal'),
+          week >= weekly ? tr('Wochenziel erreicht!') : tr('Wochenziel'), week, weekly),
+        if (streak >= 2) Padding(padding: const EdgeInsets.only(top: 12), child: Text(
+          '🔥 $streak ${tr('Tage in Folge Tagesziel erreicht')}', key: const Key('goal-streak'),
+          style: const TextStyle(fontWeight: FontWeight.w800))),
+      ]),
+    );
+  }
+
+  /// Compact shift status at the top of Fahrten (replaces the Schichten tab).
+  Widget shiftBar() {
+    final store = widget.store;
+    if (!store.shiftsReady) return const SizedBox.shrink();
+    final running = store.shifts.where((s) => s.running).firstOrNull;
+    final time = DateFormat('HH:mm');
+    final canWrite = store.ready && store.pausesReady && !store.saving;
+    return Container(
+      key: const Key('shift-bar'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(18)),
+      child: Row(children: [
+        Icon(Icons.circle, size: 12, color: running != null ? palette.money : muted),
+        const SizedBox(width: 10),
+        Expanded(child: Text(running == null ? tr('Keine Schicht aktiv') :
+          '${tr('Schicht seit')} ${time.format(running.start.toLocal())} · '
+          '${tr('Ende bis')} ${time.format(shiftLatestEnd(running).toLocal())}',
+          style: const TextStyle(fontWeight: FontWeight.w700))),
+        if (running == null) TextButton(key: const Key('bar-start-shift'),
+          onPressed: canWrite ? () => startShiftWithRestCheck(context, store) : null,
+          child: Text(tr('Starten')))
+        else TextButton(key: const Key('bar-end-shift'),
+          onPressed: canWrite ? () => store.finishShift(running, DateTime.now().toUtc()).catchError((_) {}) : null,
+          child: Text(tr('Beenden'))),
+      ]),
+    );
+  }
+
+  /// Best weekday and best time of day from the last 90 days (month page).
+  Widget insightsCard() {
+    final store = widget.store;
+    final insight = revenueInsights(store.trips, store.shifts, DateTime.now());
+    if (insight == null) return const SizedBox.shrink();
+    // 2024-01-01 was a Monday; add the weekday offset to get its local name.
+    final weekdayName = DateFormat('EEEE', dateLocale).format(DateTime(2024, 1, insight.weekday));
+    String hour(int h) => '${(h % 24).toString().padLeft(2, '0')}:00';
+    return Container(
+      key: const Key('insights'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(reached ? Icons.emoji_events : Icons.flag_outlined, color: reached ? palette.money : primary),
+          Icon(Icons.lightbulb_outline, color: primary),
           const SizedBox(width: 8),
-          Expanded(child: Text(reached ? tr('Tagesziel erreicht!') : tr('Tagesziel'),
-            style: const TextStyle(fontWeight: FontWeight.w800))),
-          Text('${money(revenue)} / ${money(goal)}', style: TextStyle(color: muted)),
+          Text(tr('Deine Tipps'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         ]),
         const SizedBox(height: 10),
-        ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(
-          value: (revenue / goal).clamp(0, 1).toDouble(), minHeight: 12,
-          color: reached ? palette.money : primary,
-          backgroundColor: primary.withValues(alpha: 0.15))),
+        Text('📅 ${tr('Bester Tag:')} $weekdayName (Ø ${money(insight.averageCents)})'),
+        const SizedBox(height: 4),
+        Text('🕒 ${tr('Beste Zeit:')} ${hour(insight.fromHour)}–${hour(insight.fromHour + 3)}'),
+        const SizedBox(height: 6),
+        Text(tr('Aus deinen Fahrten der letzten 90 Tage.'), style: TextStyle(fontSize: 12, color: muted)),
       ]),
     );
   }
@@ -906,6 +986,27 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
 
   Widget settingsPage() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         title(tr('Dein Logbuch'), tr('Deine Fahrernummer und dein Konto.')),
+        panel(tr('Deine Fahrernummer'), Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.store.driverNumber.isEmpty ? tr('Noch keine Nummer eingetragen') : widget.store.driverLabel,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(key: const Key('change-driver-number'),
+              onPressed: widget.store.saving || !widget.store.ready ? null : changeDriverNumber,
+              icon: const Icon(Icons.badge_outlined), label: Text(tr('Nummer ändern'))),
+          ])),
+        Card(child: ListTile(key: const Key('daily-goal-setting'),
+          leading: const Icon(Icons.flag_outlined),
+          title: Text(tr('Tagesziel')),
+          subtitle: Text(widget.store.dailyGoalCents == 0 ? tr('Aus') : money(widget.store.dailyGoalCents)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: changeDailyGoal)),
+        Card(child: ListTile(key: const Key('weekly-goal-setting'),
+          leading: const Icon(Icons.date_range_outlined),
+          title: Text(tr('Wochenziel')),
+          subtitle: Text(widget.store.weeklyGoalCents == 0 ? tr('Aus') : money(widget.store.weeklyGoalCents)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: changeWeeklyGoal)),
         panel(tr('Sprache'), Wrap(spacing: 8, runSpacing: 8, children: [
           for (final l in AppLanguage.values)
             ChoiceChip(key: ValueKey('language-${l.name}'), label: Text(l.label),
@@ -922,32 +1023,17 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
           selected: {themeMode.value},
           onSelectionChanged: (value) => saveThemeMode(widget.store.preferences, value.single),
         ))),
-        Card(child: ListTile(leading: const Icon(Icons.menu_book_outlined),
-          title: Text(tr('Hilfe · Anleitung')), subtitle: Text(tr('Mit Bildern Schritt für Schritt')),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context,
-            MaterialPageRoute<void>(builder: (_) => const HelpScreen())))),
         Card(child: ListTile(leading: const Icon(Icons.add_to_home_screen),
           title: Text(tr('App aufs Handy holen')),
           subtitle: Text(tr('Symbol auf dem Home-Bildschirm – iPhone und Android')),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context,
             MaterialPageRoute<void>(builder: (_) => const InstallScreen())))),
-        Card(child: ListTile(key: const Key('daily-goal-setting'),
-          leading: const Icon(Icons.flag_outlined),
-          title: Text(tr('Tagesziel')),
-          subtitle: Text(widget.store.dailyGoalCents == 0 ? tr('Aus') : money(widget.store.dailyGoalCents)),
+        Card(child: ListTile(leading: const Icon(Icons.menu_book_outlined),
+          title: Text(tr('Hilfe · Anleitung')), subtitle: Text(tr('Mit Bildern Schritt für Schritt')),
           trailing: const Icon(Icons.chevron_right),
-          onTap: changeDailyGoal)),
-        panel(tr('Deine Fahrernummer'), Column(
-          crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(widget.store.driverNumber.isEmpty ? tr('Noch keine Nummer eingetragen') : widget.store.driverLabel,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(key: const Key('change-driver-number'),
-              onPressed: widget.store.saving || !widget.store.ready ? null : changeDriverNumber,
-              icon: const Icon(Icons.badge_outlined), label: Text(tr('Nummer ändern'))),
-          ])),
+          onTap: () => Navigator.push(context,
+            MaterialPageRoute<void>(builder: (_) => const HelpScreen())))),
         if (widget.onExit != null) panel(widget.store.isCloud ? tr('Dein Konto') : tr('Lokale Vorschau'),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (widget.accountEmail != null) Text(widget.accountEmail!),
@@ -970,23 +1056,38 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
                 icon: const Icon(Icons.delete_forever_outlined), label: Text(tr('Konto löschen'))),
             ],
           ])),
-        Card(child: ListTile(leading: const Icon(Icons.gavel_outlined),
-          title: Text(tr('Impressum · Datenschutz')),
+        Card(child: ListTile(key: const Key('more-settings'),
+          leading: const Icon(Icons.tune),
+          title: Text(tr('Weitere Einstellungen')),
+          subtitle: Text(tr('Schichten, Fahrtquellen, Export, Kilometer, Rechtliches')),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context,
-            MaterialPageRoute<void>(builder: (_) => const LegalScreen())))),
-        Padding(padding: const EdgeInsets.only(top: 16), child: Chip(
-          avatar: const Icon(Icons.cloud_done_outlined, size: 18), label: Text(widget.store.storageLabel))),
-        panel(widget.store.isCloud ? tr('Cloud-Speicherung') : tr('Speicherung auf diesem Gerät'),
-          Text(widget.store.isCloud
-            ? 'Jede Fahrt wird separat in deinem Konto gespeichert. Mit derselben '
-              'E-Mail kannst du deine Fahrten auf anderen Geräten öffnen. '
-              'Bei „Offline / Cache“ stammen Daten aus dem Zwischenspeicher; '
-              'ausstehende Änderungen benötigen eine Internetverbindung.'
-            : 'Diese Vorschau speichert nur lokal in diesem Browser. Einträge '
-              'werden nicht automatisch in ein Cloud-Konto übernommen. '
-              'Bitte eine Exportkopie sichern. Die Android-Testversion ist '
-              'bis zur eigenen Firebase-Registrierung ebenfalls lokal.')),
+          onTap: openMoreSettings)),
+      ]);
+
+  /// Rarely used settings, kept off the main profile page.
+  void openMoreSettings() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => Scaffold(
+    appBar: AppBar(title: Text(tr('Weitere Einstellungen'))),
+    body: ListenableBuilder(listenable: widget.store, builder: (context, _) => ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Card(child: ListTile(key: const Key('manage-shifts'),
+          leading: const Icon(Icons.schedule_outlined),
+          title: Text(tr('Schichten verwalten')),
+          subtitle: Text(tr('Schichten nachtragen oder korrigieren')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => Scaffold(
+            appBar: AppBar(title: Text(tr('Schichten'))),
+            body: SingleChildScrollView(padding: const EdgeInsets.all(20),
+              child: PausesPanel(store: widget.store, showPauses: false))))))),
+        Card(child: SwitchListTile(
+          key: const Key('kilometers-switch'),
+          secondary: const Icon(Icons.route_outlined),
+          title: Text(tr('Kilometer pro Fahrt erfassen')),
+          subtitle: const Text('Standardmäßig aus. Eingeschaltet erscheint im '
+              'Fahrtformular ein Feld für die Strecke.'),
+          value: widget.store.kilometersEnabled,
+          onChanged: (value) => widget.store.setKilometersEnabled(value),
+        )),
         panel(tr('Deine Fahrtquellen'), Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1016,16 +1117,26 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
             ),
           ],
         )),
-        Card(child: SwitchListTile(
-          key: const Key('kilometers-switch'),
-          secondary: const Icon(Icons.route_outlined),
-          title: Text(tr('Kilometer pro Fahrt erfassen')),
-          subtitle: const Text('Standardmäßig aus. Eingeschaltet erscheint im '
-              'Fahrtformular ein Feld für die Strecke.'),
-          value: widget.store.kilometersEnabled,
-          onChanged: (value) => widget.store.setKilometersEnabled(value),
-        )),
-      ]);
+        Padding(padding: const EdgeInsets.only(top: 16), child: Chip(
+          avatar: const Icon(Icons.cloud_done_outlined, size: 18), label: Text(widget.store.storageLabel))),
+        panel(widget.store.isCloud ? tr('Cloud-Speicherung') : tr('Speicherung auf diesem Gerät'),
+          Text(widget.store.isCloud
+            ? 'Jede Fahrt wird separat in deinem Konto gespeichert. Mit derselben '
+              'E-Mail kannst du deine Fahrten auf anderen Geräten öffnen. '
+              'Bei „Offline / Cache“ stammen Daten aus dem Zwischenspeicher; '
+              'ausstehende Änderungen benötigen eine Internetverbindung.'
+            : 'Diese Vorschau speichert nur lokal in diesem Browser. Einträge '
+              'werden nicht automatisch in ein Cloud-Konto übernommen. '
+              'Bitte eine Exportkopie sichern. Die Android-Testversion ist '
+              'bis zur eigenen Firebase-Registrierung ebenfalls lokal.')),
+        Card(child: ListTile(leading: const Icon(Icons.gavel_outlined),
+          title: Text(tr('Impressum · Datenschutz')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context,
+            MaterialPageRoute<void>(builder: (_) => const LegalScreen())))),
+      ],
+    )),
+  )));
 }
 
 class DailyChart extends StatefulWidget {

@@ -19,7 +19,7 @@ void main() {
     expect(find.text('Home'), findsNothing);
     expect(find.text('Deine Fahrten'), findsOneWidget);
     expect(find.text('Fahrt erfassen'), findsOneWidget);
-    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations, hasLength(5));
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations, hasLength(4));
     expect(find.text('Tagesumsatz'), findsOneWidget);
     expect(find.text('Davon bar'), findsOneWidget);
     expect(find.text('Trinkgeld heute'), findsOneWidget);
@@ -43,7 +43,7 @@ void main() {
     await tester.ensureVisible(find.text('Filter'));
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Schichten'));
+    await tester.tap(find.text('Extras'));
     await tester.pumpAndSettle();
     expect(find.text('Fahrt erfassen'), findsNothing);
     await tester.tap(find.text('Monat'));

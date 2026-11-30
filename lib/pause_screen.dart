@@ -14,8 +14,10 @@ String pauseTime(Duration duration) {
 }
 
 class PausesPanel extends StatefulWidget {
-  const PausesPanel({super.key, required this.store});
+  const PausesPanel({super.key, required this.store, this.showPauses = true});
   final LogbookStore store;
+  /// Breaks are hidden in the simplified app; shifts stay manageable.
+  final bool showPauses;
   @override
   State<PausesPanel> createState() => _PausesPanelState();
 }
@@ -60,7 +62,7 @@ class _PausesPanelState extends State<PausesPanel> {
     final entries = widget.store.pauses.where((p) => p.start.isBefore(until) &&
       (p.end ?? now).isAfter(from)).toList()..sort((a, b) => b.start.compareTo(a.start));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(tr('Schichten & Pausen'), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+      Text(widget.showPauses ? tr('Schichten & Pausen') : tr('Schichten'), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
       const SizedBox(height: 12),
       Row(children: [
         IconButton(tooltip: tr('Vorheriger Tag'), icon: const Icon(Icons.chevron_left),
@@ -75,6 +77,7 @@ class _PausesPanelState extends State<PausesPanel> {
           onPressed: () => setState(() => day = DateTime(day.year, day.month, day.day + 1))),
       ]),
       ShiftPanel(store: widget.store, day: day),
+      if (widget.showPauses) ...[
       const Divider(height: 36),
       Text(tr('Deine Pausen'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
       if (!widget.store.pausesReady) Text(tr('Pausen werden geladen …')),
@@ -117,6 +120,7 @@ class _PausesPanelState extends State<PausesPanel> {
       const Text('GPS folgt später: Ein erkannter Stillstand von mehr als 15 Minuten '
         'soll als Pause erfasst werden. Wartezeit ist nicht immer eine Pause; '
         'die Erkennung ist derzeit noch nicht aktiv.', style: TextStyle(color: Colors.white60)),
+      ],
     ]);
   }
 }

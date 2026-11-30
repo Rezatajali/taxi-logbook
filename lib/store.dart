@@ -38,6 +38,13 @@ class LogbookStore extends ChangeNotifier {
     await preferences.setInt(dailyGoalKey, cents);
     notifyListeners();
   }
+  /// Optional weekly revenue goal in cents (0 = off), stored per device.
+  static const weeklyGoalKey = 'weekly_goal_cents';
+  int get weeklyGoalCents => preferences.getInt(weeklyGoalKey) ?? 0;
+  Future<void> setWeeklyGoalCents(int cents) async {
+    await preferences.setInt(weeklyGoalKey, cents);
+    notifyListeners();
+  }
   String get driverLabel => driverNumber.isEmpty ? tr('Fahrer') : 'Fahrer $driverNumber';
   bool saving = false;
 
