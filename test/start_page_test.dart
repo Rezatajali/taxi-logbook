@@ -22,7 +22,7 @@ void main() {
     expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations, hasLength(5));
     expect(find.text('Tagesumsatz'), findsOneWidget);
     expect(find.text('Davon bar'), findsOneWidget);
-    expect(find.text('Trinkgeld'), findsNothing);
+    expect(find.text('Trinkgeld heute'), findsOneWidget);
     await tester.ensureVisible(find.byTooltip('Nächster Tag'));
     await tester.tap(find.byTooltip('Nächster Tag'));
     await tester.pumpAndSettle();
