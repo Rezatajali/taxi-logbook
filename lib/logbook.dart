@@ -327,3 +327,38 @@ List<(Trip, DateTime)> misdatedTrips(Iterable<Trip> trips) => [
             created.hour == trip.at.hour && created.minute == trip.at.minute)
           (trip, DateTime(created.year, created.month, created.day, trip.at.hour, trip.at.minute)),
 ]..sort((a, b) => a.$2.compareTo(b.$2));
+
+/// Days in a row (ending today, or yesterday if today's goal is not reached
+/// yet) on which revenue reached [goalCents].
+int goalStreak(Iterable<Trip> trips, Iterable<ShiftRecord> shifts, int goalCents, DateTime today) {
+  if (goalCents <= 0) return 0;
+  final perDay = <DateTime, int>{};
+  for (final trip in trips.where((t) => !t.deleted)) {
+    perDay.update(workDayOf(trip.at, shifts), (v) => v + trip.cents, ifAbsent: () => trip.cents);
+  }
+  var day = DateTime(today.year, today.month, today.day);
+  if ((perDay[day] ?? 0) < goalCents) day = DateTime(day.year, day.month, day.day - 1);
+  var streak = 0;
+  while ((perDay[day] ?? 0) >= goalCents) {
+    streak++;
+    day = DateTime(day.year, day.month, day.day - 1);
+  }
+  return streak;
+}
+
+/// Simple insights over the last [days] days: best weekday (by average per
+/// working day) and best 3-hour block. Null until there are 5 working days.
+({int weekday, int averageCents, int fromHour})? revenueInsights(
+    Iterable<Trip> trips, Iterable<ShiftRecord> shifts, DateTime today, {int days = 90}) {
+  final from = DateTime(today.year, today.month, today.day - days);
+  final summary = TripSummary(trips.where((t) => !workDayOf(t.at, shifts).isBefore(from)), shifts: shifts);
+  if (summary.workingDays < 5) return null;
+  final byWeekday = summary.averageByWeekday.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  final hours = summary.revenueByHour;
+  var bestHour = 0, bestSum = -1;
+  for (var h = 0; h < 24; h++) {
+    final sum = hours[h] + hours[(h + 1) % 24] + hours[(h + 2) % 24];
+    if (sum > bestSum) { bestSum = sum; bestHour = h; }
+  }
+  return (weekday: byWeekday.first.key, averageCents: byWeekday.first.value, fromHour: bestHour);
+}

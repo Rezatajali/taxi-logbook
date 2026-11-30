@@ -32,6 +32,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('language-fa')));
     await tester.tap(find.byKey(const ValueKey('language-fa')));
     await tester.pumpAndSettle();
     expect(find.text('کرایه‌ها'), findsOneWidget);

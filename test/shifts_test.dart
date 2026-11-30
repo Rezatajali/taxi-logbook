@@ -69,23 +69,33 @@ void main() {
     final store = LogbookStore(await SharedPreferences.getInstance())..load();
     await tester.pumpWidget(LogbookApp(store: store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Schichten'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('start-shift')));
-    await tester.tap(find.byKey(const Key('start-shift')));
+    // Shift bar at the top of Fahrten.
+    await tester.tap(find.byKey(const Key('bar-start-shift')));
     await tester.pumpAndSettle();
     expect(store.shifts.single.running, true);
-    await tester.ensureVisible(find.byKey(ValueKey('finish-shift-${store.shifts.single.id}')));
-    await tester.tap(find.byKey(ValueKey('finish-shift-${store.shifts.single.id}')));
+    expect(find.textContaining('Ende bis'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('bar-end-shift')));
     await tester.pumpAndSettle();
     expect(store.shifts.single.running, false);
-    // Default manual interval ends at the current minute, before the just-ended timer.
+    // Manual entry: Profil > Weitere Einstellungen > Schichten verwalten.
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('more-settings')));
+    await tester.tap(find.byKey(const Key('more-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('manage-shifts')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('manual-shift')));
     await tester.tap(find.byKey(const Key('manual-shift')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save-manual-pause')));
     await tester.pumpAndSettle();
     expect(store.shifts, hasLength(2));
+    // Back to the main tabs (two pushed pages).
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Monat'));
     await tester.pumpAndSettle();
     expect(find.text('Arbeitszeiten im Monat'), findsNothing);
@@ -100,8 +110,7 @@ void main() {
     await tester.pumpWidget(LogbookApp(store: store));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('work-warning')), findsNothing);
-    await tester.tap(find.text('Schichten'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('shift-bar')), findsOneWidget);
     expect(find.textContaining('Arbeitszeit'), findsNothing);
     expect(find.textContaining('Stunden'), findsNothing);
     await tester.pumpWidget(const SizedBox());

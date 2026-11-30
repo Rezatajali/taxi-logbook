@@ -22,26 +22,7 @@ class ShiftPanel extends StatelessWidget {
     }
   }
 
-  /// Starts a shift now; warns first if the 11-hour rest is not over.
-  Future<void> startShift(BuildContext context) async {
-    final now = DateTime.now();
-    final rest = restUntil(store.shifts, now);
-    if (rest != null) {
-      final ok = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
-        title: Text(tr('Ruhezeit')),
-        content: Text('${tr('Nach einer Schicht sind mindestens 11 Stunden Pause vorgeschrieben. Neue Schicht erst ab')} '
-          '${DateFormat('dd.MM. HH:mm').format(rest.toLocal())}.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(tr('Abbrechen'))),
-          TextButton(key: const Key('start-shift-anyway'),
-            onPressed: () => Navigator.pop(dialogContext, true), child: Text(tr('Trotzdem starten'))),
-        ],
-      ));
-      if (ok != true || !context.mounted) return;
-    }
-    await write(context, () => store.saveShift(ShiftRecord(id: now.microsecondsSinceEpoch.toString(),
-      start: now.toUtc(), origin: ShiftOrigin.timer)));
-  }
+  Future<void> startShift(BuildContext context) => startShiftWithRestCheck(context, store);
 
   Future<void> manual(BuildContext context, [ShiftRecord? shift]) async {
     final result = await showDialog<PauseRecord>(context: context,
@@ -95,5 +76,33 @@ class ShiftPanel extends StatelessWidget {
       )),
       const SizedBox(height: 8),
     ]);
+  }
+}
+
+/// Starts a shift now; warns first if the 11-hour rest is not over.
+Future<void> startShiftWithRestCheck(BuildContext context, LogbookStore store) async {
+  final now = DateTime.now();
+  final rest = restUntil(store.shifts, now);
+  if (rest != null) {
+    final ok = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text(tr('Ruhezeit')),
+      content: Text('${tr('Nach einer Schicht sind mindestens 11 Stunden Pause vorgeschrieben. Neue Schicht erst ab')} '
+        '${DateFormat('dd.MM. HH:mm').format(rest.toLocal())}.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(tr('Abbrechen'))),
+        TextButton(key: const Key('start-shift-anyway'),
+          onPressed: () => Navigator.pop(dialogContext, true), child: Text(tr('Trotzdem starten'))),
+      ],
+    ));
+    if (ok != true || !context.mounted) return;
+  }
+  try {
+    await store.saveShift(ShiftRecord(id: now.microsecondsSinceEpoch.toString(),
+      start: now.toUtc(), origin: ShiftOrigin.timer));
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        error is FormatException ? error.message : tr('Schicht konnte nicht gespeichert werden. Bitte erneut versuchen.'))));
+    }
   }
 }

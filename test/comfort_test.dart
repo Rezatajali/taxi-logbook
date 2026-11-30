@@ -124,4 +124,42 @@ void main() {
     expect(find.byKey(const Key('shift-limit-dialog')), findsNothing);
     expect(find.byKey(const Key('shift-ended-ok')), findsOneWidget);
   });
+
+  test('Goal streak and insights', () {
+    final today = DateTime(2026, 11, 27); // Friday
+    Trip on(DateTime at, int cents) => Trip(id: '$at', at: at, cents: cents, source: 'Taxi', payment: PaymentMethod.cash);
+    final trips = [
+      on(DateTime(2026, 11, 24, 19), 15000), on(DateTime(2026, 11, 25, 19), 16000),
+      on(DateTime(2026, 11, 26, 19), 15500), on(DateTime(2026, 11, 27, 9), 5000),
+    ];
+    // Today (50 €) is below 150 €, so the streak counts Tue–Thu.
+    expect(goalStreak(trips, const [], 15000, today), 3);
+    expect(goalStreak(trips, const [], 0, today), 0);
+    final more = [...trips,
+      on(DateTime(2026, 11, 20, 20), 30000), on(DateTime(2026, 11, 13, 20), 28000)]; // Fridays
+    final insight = revenueInsights(more, const [], today)!;
+    expect(insight.weekday, DateTime.friday);
+    expect(insight.fromHour, 18); // 18–21 covers 19:00 and 20:00
+    expect(revenueInsights(trips, const [], today), isNull); // fewer than 5 days
+  });
+
+  testWidgets('Fahrten shows daily and weekly goals; Monat shows insights', (tester) async {
+    phone(tester);
+    final store = await freshStore({LogbookStore.dailyGoalKey: 10000, LogbookStore.weeklyGoalKey: 60000});
+    final now = DateTime.now();
+    for (var d = 0; d < 6; d++) {
+      await store.saveTrip(Trip(id: 't$d', at: DateTime(now.year, now.month, now.day - d, 9),
+        cents: 12000, source: 'Taxi', payment: PaymentMethod.cash));
+    }
+    await tester.pumpWidget(LogbookApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('daily-goal')), findsOneWidget);
+    expect(find.byKey(const Key('weekly-goal')), findsOneWidget);
+    expect(find.byKey(const Key('goal-streak')), findsOneWidget);
+    expect(find.byKey(const Key('shift-bar')), findsOneWidget);
+    await tester.tap(find.text('Monat'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('insights')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
