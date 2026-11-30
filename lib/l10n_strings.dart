@@ -252,4 +252,5 @@ const translations = <String, List<String>>{
   '12 Stunden erreicht': ['12 hours reached', '۱۲ ساعت تمام شد', '12 saate ulaşıldı', 'تم بلوغ 12 ساعة'],
   'Du darfst heute nicht weiterarbeiten. Mit OK wird die Schicht beendet. Ohne OK wird sie nach spätestens 1 Stunde automatisch beendet.': ['You may not keep working today. OK ends the shift. Without OK it ends automatically within 1 hour.', 'امروز دیگر اجازه کار نداری. با OK شیفت بسته می‌شود. اگر OK نزنی، حداکثر ۱ ساعت بعد خودکار بسته می‌شود.', 'Bugün daha fazla çalışamazsın. OK ile vardiya biter. OK\'ye basmazsan en geç 1 saat sonra otomatik biter.', 'لا يُسمح لك بمواصلة العمل اليوم. اضغط OK لإنهاء الوردية. بدون OK تنتهي تلقائيًا خلال ساعة على الأكثر.'],
   'Schicht beendet. Ende:': ['Shift ended. End:', 'شیفت بسته شد. پایان:', 'Vardiya bitti. Bitiş:', 'انتهت الوردية. النهاية:'],
+  'Trinkgeld heute': ['Tips today', 'انعام امروز', 'Bugünkü bahşiş', 'إكراميات اليوم'],
 };

@@ -657,6 +657,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
         (tr('Tagesumsatz'), money(daily.totalCents), Icons.payments_outlined),
         (tr('Davon bar'), money(daily.cashCents), Icons.account_balance_wallet_outlined),
         (tr('Uber Bar'), money(daily.uberCashCents), Icons.local_taxi_outlined),
+        (tr('Trinkgeld heute'), money(daily.tipCents), Icons.volunteer_activism_outlined),
       ]),
       dailyGoal(daily.totalCents),
       const SizedBox(height: 16),
