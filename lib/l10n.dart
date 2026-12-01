@@ -28,6 +28,9 @@ Future<void> saveLanguage(SharedPreferences preferences, AppLanguage value) asyn
   await preferences.setString(_languageKey, value.name);
 }
 
+/// Fares without a platform are stored with the source "Taxi"; shown as "Normal".
+String sourceLabel(String source) => source == 'Taxi' ? tr('Normal') : source;
+
 /// Locale for month and weekday names in the chosen language.
 String get dateLocale => language.value.intlLocale;
 

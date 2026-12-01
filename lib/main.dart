@@ -515,7 +515,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
   Future<void> deleteTrip(Trip trip) async {
     final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: Text(tr('Fahrt löschen?')),
-      content: Text('${money(trip.cents)} · ${trip.source} wird entfernt.'),
+      content: Text('${money(trip.cents)} · ${sourceLabel(trip.source)} wird entfernt.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Abbrechen'))),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Löschen'))),
@@ -557,7 +557,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
       ListTile(contentPadding: EdgeInsets.zero,
         title: Text(widget.store.driverLabel, style: style),
         // Fares after midnight belong to the shift day; show their real date.
-        subtitle: Text('${DateFormat(sameDay(trip.at, day) ? 'HH:mm' : 'dd.MM. HH:mm').format(trip.at)} · ${trip.source} · '
+        subtitle: Text('${DateFormat(sameDay(trip.at, day) ? 'HH:mm' : 'dd.MM. HH:mm').format(trip.at)} · ${trip.source == 'Taxi' ? '' : '${trip.source} · '}'
           '${trip.payment.label}${trip.kilometers == null ? '' : ' · ${km(trip.kilometers!)} km'}',
           style: TextStyle(color: trip.deleted ? color : null,
             decoration: trip.deleted ? TextDecoration.lineThrough : null)),
@@ -656,7 +656,8 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
       metrics([
         (tr('Tagesumsatz'), money(daily.totalCents), Icons.payments_outlined),
         (tr('Davon bar'), money(daily.cashCents), Icons.account_balance_wallet_outlined),
-        (tr('Uber Bar'), money(daily.uberCashCents), Icons.local_taxi_outlined),
+        ('Uber\n${tr('davon Uber Bar')} ${money(daily.uberCashCents)}', money(daily.uberCents),
+          Icons.local_taxi_outlined),
         (tr('Trinkgeld heute'), money(daily.tipCents), Icons.volunteer_activism_outlined),
       ]),
       goals(daily.totalCents),
@@ -670,7 +671,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
           leading: Icon(Icons.tune_rounded, color: primary),
           title: Text(tr('Filter'), style: TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(sourceFilter == null && paymentFilter == null
-            ? tr('Alle Quellen und Zahlungen') : '${sourceFilter ?? 'Alle Quellen'} · ${paymentFilter?.label ?? 'Alle Zahlungen'}'),
+            ? tr('Alle Quellen und Zahlungen') : '${sourceFilter == null ? tr('Alle Quellen') : sourceLabel(sourceFilter!)} · ${paymentFilter?.label ?? 'Alle Zahlungen'}'),
           childrenPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           children: [
       DropdownButtonFormField<String>(
@@ -681,7 +682,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
         items: [
           DropdownMenuItem(value: '', child: Text(tr('Alle Quellen'))),
           for (final s in widget.store.sources)
-            DropdownMenuItem(value: s, child: Text(s)),
+            DropdownMenuItem(value: s, child: Text(sourceLabel(s))),
         ],
         onChanged: (value) => setState(() => sourceFilter = value == '' ? null : value),
       ),
@@ -731,7 +732,8 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
       metrics([
         (tr('Ø Tag mit Fahrten'), money(summary.averageWorkingDayCents), Icons.trending_up),
         (tr('Bar erhalten'), money(summary.cashCents), Icons.payments_outlined),
-        (tr('Uber Bar'), money(summary.uberCashCents), Icons.local_taxi_outlined),
+        ('Uber\n${tr('davon Uber Bar')} ${money(summary.uberCashCents)}', money(summary.uberCents),
+          Icons.local_taxi_outlined),
       ]),
       const SizedBox(height: 16),
       SizedBox(width: double.infinity, child: FilledButton.icon(
@@ -743,7 +745,8 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
           month: month, values: summary.dailyCents(month))),
       panel(tr('Umsatz nach Quelle'), summary.trips.isEmpty
           ? Text(tr('Mit deiner ersten Fahrt erscheint hier die Aufteilung.'))
-          : breakdown(summary.bySource, summary.totalCents)),
+          : breakdown({for (final e in summary.bySource.entries) sourceLabel(e.key): e.value},
+              summary.totalCents)),
       panel(tr('Umsatz nach Zahlungsart'), breakdown(summary.paymentBreakdown, summary.totalCents)),
       const Padding(
         padding: EdgeInsets.only(top: 14),
@@ -1092,7 +1095,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(spacing: 8, runSpacing: 8,
-                children: widget.store.sources.map((s) => Chip(label: Text(s))).toList()),
+                children: widget.store.sources.map((s) => Chip(label: Text(sourceLabel(s)))).toList()),
             const SizedBox(height: 12),
             OutlinedButton.icon(onPressed: (widget.store.saving || !widget.store.ready) ? null : addSource,
                 icon: const Icon(Icons.add), label: Text(tr('Quelle hinzufügen'))),
@@ -1439,7 +1442,7 @@ class _TripEditorState extends State<TripEditor> {
                     initialValue: source,
                     isExpanded: true,
                     decoration: InputDecoration(labelText: tr('Fahrtquelle')),
-                    items: widget.store.sources.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+                    items: widget.store.sources.map((s) => DropdownMenuItem(value: s, child: Text(sourceLabel(s)))).toList(),
                     onChanged: busy ? null : (value) => setState(() => source = value!),
                   ),
                   const SizedBox(height: 12),
@@ -1604,7 +1607,7 @@ class _DateRepairDialogState extends State<DateRepairDialog> {
           value: selected.contains(trip.id),
           onChanged: (value) => setState(() =>
               value == true ? selected.add(trip.id) : selected.remove(trip.id)),
-          title: Text('${money(trip.cents)} · ${trip.source}'),
+          title: Text('${money(trip.cents)} · ${sourceLabel(trip.source)}'),
           subtitle: Text('${date.format(trip.at)}  →  ${date.format(corrected)}'),
         ),
       ])),
