@@ -223,7 +223,7 @@ class _ExtrasPageState extends State<ExtrasPage> {
         : Column(key: const Key('tips-by-source'), children: [
             row('Gesamt ($tipTrips Fahrten)', summary.tipCents, bold: true),
             const Divider(),
-            for (final entry in tips) row(entry.key, entry.value),
+            for (final entry in tips) row(sourceLabel(entry.key), entry.value),
             const SizedBox(height: 8),
             Text(tr('Trinkgeld zählt nicht zum Umsatz.'), style: TextStyle(fontSize: 12)),
           ])),

@@ -65,7 +65,7 @@ Future<Uint8List> buildMonthReport({required Iterable<Trip> trips,
           for (final entry in summary.paymentBreakdown.entries)
             if (entry.value != 0) [entry.key, pdfMoney(entry.value)],
           for (final entry in summary.bySource.entries)
-            ['Quelle: ${entry.key}', pdfMoney(entry.value)],
+            ['Quelle: ${entry.key == 'Taxi' ? 'Normal' : entry.key}', pdfMoney(entry.value)],
         ],
         cellAlignments: {1: pw.Alignment.centerRight},
       ),

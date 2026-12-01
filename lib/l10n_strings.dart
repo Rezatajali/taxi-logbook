@@ -269,4 +269,6 @@ const translations = <String, List<String>>{
   'Schichten, Fahrtquellen, Export, Kilometer, Rechtliches': ['Shifts, ride sources, export, kilometers, legal', 'شیفت‌ها، منابع کرایه، خروجی، کیلومتر، حقوقی', 'Vardiyalar, kaynaklar, dışa aktarma, km, yasal', 'الورديات، المصادر، التصدير، الكيلومترات، قانوني'],
   'Schichten verwalten': ['Manage shifts', 'مدیریت شیفت‌ها', 'Vardiyaları yönet', 'إدارة الورديات'],
   'Schichten nachtragen oder korrigieren': ['Add or correct shifts', 'ثبت یا اصلاح شیفت‌ها', 'Vardiya ekle veya düzelt', 'إضافة الورديات أو تصحيحها'],
+  'Normal': ['Regular', 'عادی', 'Normal', 'عادي'],
+  'davon Uber Bar': ['incl. Uber cash', 'شامل اوبر نقدی', 'Uber nakit dahil', 'منها أوبر نقدًا'],
 };

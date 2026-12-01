@@ -178,6 +178,10 @@ class TripSummary {
   int get cashCents => trips
       .where((t) => t.payment == PaymentMethod.cash && !_isUberCash(t))
       .fold(0, (sum, trip) => sum + trip.cents);
+  /// All Uber revenue, including Uber fares paid in cash ("Uber Bar").
+  int get uberCents => trips
+      .where((t) => t.source == 'Uber')
+      .fold(0, (sum, trip) => sum + trip.cents);
   int get uberCashCents => trips
       .where(_isUberCash)
       .fold(0, (sum, trip) => sum + trip.cents);

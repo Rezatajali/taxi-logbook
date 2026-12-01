@@ -162,4 +162,27 @@ void main() {
     expect(find.byKey(const Key('insights')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Uber total includes Uber Bar; regular fares show no "Taxi"', (tester) async {
+    phone(tester);
+    final store = await freshStore();
+    final now = DateTime.now();
+    await store.saveTrip(Trip(id: 'p', at: now, cents: 9000, source: 'Uber', payment: PaymentMethod.platform));
+    await store.saveTrip(Trip(id: 'c', at: now, cents: 1000, source: 'Uber', payment: PaymentMethod.cash));
+    await store.saveTrip(Trip(id: 'n', at: now, cents: 2000, source: 'Taxi', payment: PaymentMethod.cash));
+    final summary = TripSummary(store.trips);
+    expect(summary.uberCents, 10000);
+    expect(summary.uberCashCents, 1000);
+    await tester.pumpWidget(LogbookApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.text(money(10000)), findsWidgets);
+    expect(find.textContaining('davon Uber Bar'), findsOneWidget);
+    expect(find.textContaining('Taxi ·'), findsNothing);
+    await tester.tap(find.text('Monat'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Umsatz nach Quelle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Normal'), findsOneWidget);
+    expect(find.text('Taxi'), findsNothing);
+  });
 }
