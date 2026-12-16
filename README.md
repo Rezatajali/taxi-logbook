@@ -27,7 +27,8 @@ and are paid in cash, by card, by invoice or through the platform. Taxi Logbuch 
 - Amount typed in cents (`2270` → `22,70 €`), so there are no rounding errors
 - One-tap type: Bar, Uber, Uber Bar, Karte, Rechnung, Bolt, FREENOW (source and payment are stored separately)
 - Fares without a platform are shown as **"Normal"**
-- Optional tip and **Konzession** (car concession number, kept for the next fares; licence plate optional); kilometers can be switched on in the settings
+- Optional tip; kilometers can be switched on in the settings
+- **Car**: set Konzession + licence plate once in Profil (a known Konzession fills in its plate); every new fare is saved with it and each day shows which car was used
 - Edit and soft-delete with a change history; deleted fares don't count as revenue
 - Tiles for today: revenue, cash ("Davon bar"), **Uber total incl. Uber Bar**, tips
 

@@ -200,26 +200,41 @@ void main() {
     expect(workDaysInMonth(trips, shifts, DateTime(2026, 11)), 1); // 30.
   });
 
-  testWidgets('Konzession is saved, shown and prefilled for the next fare', (tester) async {
+  testWidgets('Car is set once in Profil; fares get it and the day shows it', (tester) async {
     phone(tester);
     final store = await freshStore();
+    await store.setCurrentCar('5678', 'B-AB 5678'); // a known older car
+    await store.setCurrentCar('', '');
     await tester.pumpWidget(LogbookApp(store: store));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Kein Fahrzeug gewählt'), findsOneWidget);
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('car-setting')));
+    await tester.pumpAndSettle();
+    // Typing a known Konzession fills in its plate.
+    await tester.enterText(find.byKey(const Key('car-konzession')), '5678');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byKey(const Key('car-plate'))).controller!.text, 'B-AB 5678');
+    await tester.enterText(find.byKey(const Key('car-konzession')), '1234');
+    await tester.enterText(find.byKey(const Key('car-plate')), 'b-tx 1234');
+    await tester.tap(find.byKey(const Key('car-save')));
+    await tester.pumpAndSettle();
+    expect(store.currentKonzession, '1234');
+    expect(store.currentKennzeichen, 'B-TX 1234');
+    await tester.tap(find.text('Fahrten'));
+    await tester.pumpAndSettle();
+    expect(find.text('K 1234 · B-TX 1234'), findsOneWidget);
     await tester.tap(find.text('Fahrt erfassen'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('konzession')), findsNothing); // not in the fare form
     await tester.enterText(find.byKey(const Key('amount')), '1500');
-    await tester.enterText(find.byKey(const Key('konzession')), '1234');
     await tester.ensureVisible(find.text('Fahrt speichern'));
     await tester.tap(find.text('Fahrt speichern'));
     await tester.pumpAndSettle();
     expect(store.trips.single.konzession, '1234');
-    expect(Trip.fromJson(store.trips.single.toJson()).konzession, '1234');
-    expect(find.textContaining('K 1234'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 8));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Fahrt erfassen'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<TextFormField>(find.byKey(const Key('konzession'))).controller!.text, '1234');
+    expect(store.trips.single.kennzeichen, 'B-TX 1234');
+    expect(find.textContaining('K 1234 ·'), findsOneWidget); // only in the car line, not per fare
   });
 
   testWidgets('Month lists working days; tapping one opens it in Fahrten', (tester) async {
