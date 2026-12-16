@@ -45,6 +45,13 @@ class LogbookStore extends ChangeNotifier {
     await preferences.setInt(weeklyGoalKey, cents);
     notifyListeners();
   }
+  /// Last car used, prefilled for new fares (per device).
+  String get lastKonzession => preferences.getString('last_konzession') ?? '';
+  String get lastKennzeichen => preferences.getString('last_kennzeichen') ?? '';
+  Future<void> rememberCar(String konzession, String kennzeichen) async {
+    await preferences.setString('last_konzession', konzession);
+    await preferences.setString('last_kennzeichen', kennzeichen);
+  }
   String get driverLabel => driverNumber.isEmpty ? tr('Fahrer') : 'Fahrer $driverNumber';
   bool saving = false;
 
