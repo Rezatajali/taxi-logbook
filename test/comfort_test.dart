@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -197,5 +198,46 @@ void main() {
       on(DateTime(2026, 12, 3, 10))];
     expect(workDaysInMonth(trips, shifts, DateTime(2026, 12)), 3); // 2., 3., 5.
     expect(workDaysInMonth(trips, shifts, DateTime(2026, 11)), 1); // 30.
+  });
+
+  testWidgets('Konzession is saved, shown and prefilled for the next fare', (tester) async {
+    phone(tester);
+    final store = await freshStore();
+    await tester.pumpWidget(LogbookApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fahrt erfassen'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('amount')), '1500');
+    await tester.enterText(find.byKey(const Key('konzession')), '1234');
+    await tester.ensureVisible(find.text('Fahrt speichern'));
+    await tester.tap(find.text('Fahrt speichern'));
+    await tester.pumpAndSettle();
+    expect(store.trips.single.konzession, '1234');
+    expect(Trip.fromJson(store.trips.single.toJson()).konzession, '1234');
+    expect(find.textContaining('K 1234'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fahrt erfassen'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(find.byKey(const Key('konzession'))).controller!.text, '1234');
+  });
+
+  testWidgets('Month lists working days; tapping one opens it in Fahrten', (tester) async {
+    phone(tester);
+    final store = await freshStore();
+    final now = DateTime.now();
+    final first = DateTime(now.year, now.month, 1, 10);
+    await store.saveTrip(Trip(id: 'x', at: first, cents: 4200, source: 'Taxi',
+      payment: PaymentMethod.cash, konzession: '777'));
+    await tester.pumpWidget(LogbookApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Monat'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('work-day-1')));
+    expect(find.textContaining('K 777'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('work-day-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Deine Fahrten'), findsOneWidget);
+    expect(find.text(DateFormat('dd.MM.yyyy').format(first)), findsOneWidget);
   });
 }

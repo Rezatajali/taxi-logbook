@@ -59,6 +59,8 @@ class Trip {
     this.tipCents = 0,
     this.kilometers,
     this.note = '',
+    this.konzession = '',
+    this.kennzeichen = '',
     this.editedAt,
     this.deletedAt,
     this.history = const [],
@@ -72,6 +74,9 @@ class Trip {
   final PaymentMethod payment;
   final double? kilometers;
   final String note;
+  /// Optional car: taxi concession number (shown) and licence plate.
+  final String konzession;
+  final String kennzeichen;
   final DateTime? editedAt;
   final DateTime? deletedAt;
   final List<Map<String, dynamic>> history;
@@ -86,6 +91,8 @@ class Trip {
         'payment': payment.name,
         'kilometers': kilometers,
         'note': note,
+        if (konzession.isNotEmpty) 'konzession': konzession,
+        if (kennzeichen.isNotEmpty) 'kennzeichen': kennzeichen,
         'editedAt': editedAt?.toIso8601String(),
         'deletedAt': deletedAt?.toIso8601String(),
         'history': history,
@@ -109,6 +116,8 @@ class Trip {
       payment: PaymentMethod.values.byName(json['payment'] as String),
       kilometers: kilometers,
       note: json['note'] as String? ?? '',
+      konzession: json['konzession'] as String? ?? '',
+      kennzeichen: json['kennzeichen'] as String? ?? '',
       editedAt: DateTime.tryParse(json['editedAt'] as String? ?? ''),
       deletedAt: DateTime.tryParse(json['deletedAt'] as String? ?? ''),
       history: List<Map<String, dynamic>>.unmodifiable((json['history'] as List? ?? []).map((entry) => Map<String, dynamic>.from(entry as Map))),
@@ -291,7 +300,8 @@ Trip reviseTrip(Trip? previous, Trip next, {DateTime? now}) {
   if (previous.deleted) throw StateError('Gelöschte Fahrt kann nicht bearbeitet werden.');
   if (previous.at == next.at && previous.cents == next.cents && previous.tipCents == next.tipCents &&
       previous.source == next.source && previous.payment == next.payment &&
-      previous.kilometers == next.kilometers && previous.note == next.note) {
+      previous.kilometers == next.kilometers && previous.note == next.note &&
+      previous.konzession == next.konzession && previous.kennzeichen == next.kennzeichen) {
     return previous;
   }
   final changed = now ?? DateTime.now().toUtc();
@@ -369,11 +379,16 @@ int goalStreak(Iterable<Trip> trips, Iterable<ShiftRecord> shifts, int goalCents
 
 /// Working days in [month]: days with at least one fare (by shift day) or
 /// with a shift that started that day.
-int workDaysInMonth(Iterable<Trip> trips, Iterable<ShiftRecord> shifts, DateTime month) {
+int workDaysInMonth(Iterable<Trip> trips, Iterable<ShiftRecord> shifts, DateTime month) =>
+    workDaysOf(trips, shifts, month).length;
+
+/// The working days of [month], newest first.
+List<DateTime> workDaysOf(Iterable<Trip> trips, Iterable<ShiftRecord> shifts, DateTime month) {
   final days = <DateTime>{
     for (final t in trips.where((t) => !t.deleted)) workDayOf(t.at, shifts),
     for (final s in shifts)
       DateTime(s.start.toLocal().year, s.start.toLocal().month, s.start.toLocal().day),
   };
-  return days.where((d) => d.year == month.year && d.month == month.month).length;
+  return days.where((d) => d.year == month.year && d.month == month.month).toList()
+    ..sort((a, b) => b.compareTo(a));
 }

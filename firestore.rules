@@ -20,7 +20,8 @@ service cloud.firestore {
 
     function validTrip(data, docId) {
       return data.keys().hasOnly(['id', 'at', 'cents', 'tipCents', 'source',
-          'payment', 'kilometers', 'note', 'editedAt', 'deletedAt', 'history'])
+          'payment', 'kilometers', 'note', 'editedAt', 'deletedAt', 'history',
+          'konzession', 'kennzeichen'])
         && data.keys().hasAll(['at', 'cents', 'source', 'payment'])
         && validId(data, docId)
         && data.at is string && data.at.size() <= 40
@@ -32,6 +33,8 @@ service cloud.firestore {
         && (!('kilometers' in data) || data.kilometers == null
             || (data.kilometers is number && data.kilometers > 0 && data.kilometers <= 10000))
         && optionalString(data, 'note', 1000)
+        && optionalString(data, 'konzession', 10)
+        && optionalString(data, 'kennzeichen', 15)
         && optionalString(data, 'editedAt', 40)
         && optionalString(data, 'deletedAt', 40)
         && (!('history' in data) || (data.history is list && data.history.size() <= 500));

@@ -272,4 +272,9 @@ const translations = <String, List<String>>{
   'Normal': ['Regular', 'عادی', 'Normal', 'عادي'],
   'davon Uber Bar': ['incl. Uber cash', 'شامل اوبر نقدی', 'Uber nakit dahil', 'منها أوبر نقدًا'],
   'Arbeitstage': ['Working days', 'روزهای کاری', 'Çalışma günleri', 'أيام العمل'],
+  'Konzession (optional)': ['Concession no. (optional)', 'شماره کنسسیون (اختیاری)', 'Ruhsat no. (isteğe bağlı)', 'رقم الامتياز (اختياري)'],
+  'Wird für die nächsten Fahrten übernommen.': ['Kept for your next rides.', 'برای کرایه‌های بعدی هم استفاده می‌شود.', 'Sonraki yolculuklar için saklanır.', 'يُستخدم للرحلات التالية.'],
+  'Kennzeichen (optional)': ['Licence plate (optional)', 'پلاک (اختیاری)', 'Plaka (isteğe bağlı)', 'رقم اللوحة (اختياري)'],
+  'Tag öffnen': ['Open day', 'باز کردن روز', 'Günü aç', 'فتح اليوم'],
+  'Deine Arbeitstage': ['Your working days', 'روزهای کاری تو', 'Çalışma günlerin', 'أيام عملك'],
 };

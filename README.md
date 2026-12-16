@@ -27,7 +27,7 @@ and are paid in cash, by card, by invoice or through the platform. Taxi Logbuch 
 - Amount typed in cents (`2270` → `22,70 €`), so there are no rounding errors
 - One-tap type: Bar, Uber, Uber Bar, Karte, Rechnung, Bolt, FREENOW (source and payment are stored separately)
 - Fares without a platform are shown as **"Normal"**
-- Optional tip; kilometers can be switched on in the settings
+- Optional tip and **Konzession** (car concession number, kept for the next fares; licence plate optional); kilometers can be switched on in the settings
 - Edit and soft-delete with a change history; deleted fares don't count as revenue
 - Tiles for today: revenue, cash ("Davon bar"), **Uber total incl. Uber Bar**, tips
 
@@ -40,6 +40,7 @@ and are paid in cash, by card, by invoice or through the platform. Taxi Logbuch 
 
 **Month & Extras**
 - Monthly revenue, **working days**, average per working day, cash, Uber (incl. Uber Bar)
+- List of all working days with fares, revenue and car; tap a day (or a bar in the chart) to open it
 - This week vs. last week, **daily and weekly goals** with a streak
 - "Deine Tipps": best weekday and best time of day from the last 90 days
 - Extras: cash count (Kassensturz), costs (fuel, wash, parking, repair, other), tips per source, statistics
@@ -83,6 +84,7 @@ flutter run -d chrome
 Every push to `codex/initial-logbook` runs the workflow in `.github/workflows/flutter.yml`.
 When all checks pass, the web build and `firestore.rules` are published to Firebase Hosting with
 the repository secret `FIREBASE_SERVICE_ACCOUNT` (`tool/deploy-firebase.mjs`).
+The web build uses `--pwa-strategy=none` and no-cache headers, so phones always load the newest version.
 
 Before a public launch the operator's name, postal address and email must be filled in
 `LegalConfig` in `lib/legal_screen.dart` (Impressum).

@@ -558,6 +558,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
         title: Text(widget.store.driverLabel, style: style),
         // Fares after midnight belong to the shift day; show their real date.
         subtitle: Text('${DateFormat(sameDay(trip.at, day) ? 'HH:mm' : 'dd.MM. HH:mm').format(trip.at)} · ${trip.source == 'Taxi' ? '' : '${trip.source} · '}'
+          '${trip.konzession.isEmpty ? '' : 'K ${trip.konzession} · '}'
           '${trip.payment.label}${trip.kilometers == null ? '' : ' · ${km(trip.kilometers!)} km'}',
           style: TextStyle(color: trip.deleted ? color : null,
             decoration: trip.deleted ? TextDecoration.lineThrough : null)),
@@ -728,7 +729,8 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
       weekCompare(),
       insightsCard(),
       heroCard(tr('Monatsumsatz'), summary.totalCents,
-          '${summary.trips.length} Fahrten · ${summary.workingDays} Tage mit Fahrten'),
+          '${summary.trips.length} ${tr('Fahrten')} · '
+          '${workDaysInMonth(widget.store.trips, widget.store.shifts, month)} ${tr('Arbeitstage')}'),
       metrics([
         (tr('Arbeitstage'), '${workDaysInMonth(widget.store.trips, widget.store.shifts, month)}',
           Icons.event_available_outlined),
@@ -744,7 +746,9 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
         icon: const Icon(Icons.picture_as_pdf_outlined),
         label: Text(tr('Monatsbericht als PDF')))),
       panel(tr('Umsatz pro Tag'), DailyChart(key: ValueKey(month),
-          month: month, values: summary.dailyCents(month))),
+          month: month, values: summary.dailyCents(month),
+          onOpen: (d) => openDay(DateTime(month.year, month.month, d)))),
+      workDaysList(),
       panel(tr('Umsatz nach Quelle'), summary.trips.isEmpty
           ? Text(tr('Mit deiner ersten Fahrt erscheint hier die Aufteilung.'))
           : breakdown({for (final e in summary.bySource.entries) sourceLabel(e.key): e.value},
@@ -928,6 +932,40 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
           child: Text(tr('Beenden'))),
       ]),
     );
+  }
+
+  /// Shows [d] in the Fahrten tab with all its fares.
+  void openDay(DateTime d) => setState(() { day = d; tab = 0; });
+
+  /// All working days of the shown month; tap a day to open it (month page).
+  Widget workDaysList() {
+    final store = widget.store;
+    final days = workDaysOf(store.trips, store.shifts, month);
+    if (days.isEmpty) return const SizedBox.shrink();
+    final label = DateFormat('EEE dd.MM.', dateLocale);
+    return panel('${tr('Deine Arbeitstage')} (${days.length})', Column(
+      key: const Key('work-days'),
+      children: [
+        for (final d in days) Builder(builder: (context) {
+          final daySummary = TripSummary(tripsOnDay(store.trips, d, store.shifts), shifts: store.shifts);
+          final cars = {for (final t in daySummary.trips) if (t.konzession.isNotEmpty) 'K ${t.konzession}'};
+          return ListTile(
+            key: ValueKey('work-day-${d.day}'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(label.format(d), style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text([
+              '${daySummary.trips.length} ${tr('Fahrten')}',
+              if (cars.isNotEmpty) cars.join(', '),
+            ].join(' · ')),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(money(daySummary.totalCents), style: const TextStyle(fontWeight: FontWeight.w800)),
+              const Icon(Icons.chevron_right),
+            ]),
+            onTap: () => openDay(d),
+          );
+        }),
+      ],
+    ));
   }
 
   /// Best weekday and best time of day from the last 90 days (month page).
@@ -1145,9 +1183,11 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
 }
 
 class DailyChart extends StatefulWidget {
-  const DailyChart({super.key, required this.month, required this.values});
+  const DailyChart({super.key, required this.month, required this.values, this.onOpen});
   final DateTime month;
   final List<int> values;
+  /// Opens the tapped day (1-based) in the Fahrten tab.
+  final void Function(int day)? onOpen;
   @override
   State<DailyChart> createState() => _DailyChartState();
 }
@@ -1162,6 +1202,10 @@ class _DailyChartState extends State<DailyChart> {
           ? tr('Tippe auf einen Tag für den Betrag.')
           : '${selected! + 1}. ${DateFormat('MMMM', dateLocale).format(widget.month)}: '
               '${money(widget.values[selected!])}'),
+      if (selected != null && widget.onOpen != null) TextButton.icon(
+        key: const Key('chart-open-day'),
+        onPressed: () => widget.onOpen!(selected! + 1),
+        icon: const Icon(Icons.open_in_new, size: 18), label: Text(tr('Tag öffnen'))),
       const SizedBox(height: 20),
       Text('Skala bis ${money(maximum)}', style: const TextStyle(fontSize: 12)),
       const SizedBox(height: 8),
@@ -1218,6 +1262,8 @@ class _TripEditorState extends State<TripEditor> {
   final form = GlobalKey<FormState>();
   late final TextEditingController amount;
   late final TextEditingController tip;
+  late final TextEditingController konzession;
+  late final TextEditingController kennzeichen;
   late final TextEditingController distance;
   late final TextEditingController note;
   late DateTime at;
@@ -1262,6 +1308,9 @@ class _TripEditorState extends State<TripEditor> {
     tripId = trip?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
     amount = TextEditingController(text: trip == null ? ''
         : (trip.cents / 100).toStringAsFixed(2).replaceAll('.', ','));
+    // New fares reuse the last car, edits keep their own.
+    konzession = TextEditingController(text: trip?.konzession ?? widget.store.lastKonzession);
+    kennzeichen = TextEditingController(text: trip?.kennzeichen ?? widget.store.lastKennzeichen);
     tip = TextEditingController(text: (trip?.tipCents ?? 0) == 0 ? ''
         : (trip!.tipCents / 100).toStringAsFixed(2).replaceAll('.', ','));
     distance = TextEditingController(text: trip?.kilometers == null ? ''
@@ -1278,6 +1327,8 @@ class _TripEditorState extends State<TripEditor> {
   void dispose() {
     amount.dispose();
     tip.dispose();
+    konzession.dispose();
+    kennzeichen.dispose();
     distance.dispose();
     note.dispose();
     super.dispose();
@@ -1296,8 +1347,11 @@ class _TripEditorState extends State<TripEditor> {
         payment: payment,
         kilometers: parseKilometers(distance.text),
         note: note.text.trim(),
+        konzession: konzession.text.trim(),
+        kennzeichen: kennzeichen.text.trim().toUpperCase(),
       );
       await widget.store.saveTrip(saved);
+      await widget.store.rememberCar(saved.konzession, saved.kennzeichen);
       if (mounted) Navigator.pop(context, widget.trip == null ? saved : null);
     } catch (_) {
       if (mounted) {
@@ -1388,6 +1442,17 @@ class _TripEditorState extends State<TripEditor> {
               validator: (v) => (v ?? '').trim().isNotEmpty && parseCents(v!) == null
                   ? tr('Trinkgeld größer als 0 oder leer lassen.') : null,
             ),
+            const SizedBox(height: 12),
+            TextFormField(
+              key: const Key('konzession'),
+              controller: konzession,
+              enabled: !busy,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+              decoration: InputDecoration(labelText: tr('Konzession (optional)'),
+                helperText: tr('Wird für die nächsten Fahrten übernommen.'),
+                prefixIcon: const Icon(Icons.local_taxi_outlined)),
+            ),
             const SizedBox(height: 16),
             Wrap(spacing: 12, runSpacing: 8, children: [
               OutlinedButton.icon(key: const Key('trip-date'),
@@ -1464,6 +1529,11 @@ class _TripEditorState extends State<TripEditor> {
                   ? tr('Bitte eine Strecke größer als 0 und bis 10.000 km eingeben.') : null,
             ),
             ],
+            const SizedBox(height: 16),
+            TextFormField(key: const Key('kennzeichen'), controller: kennzeichen, enabled: !busy,
+                textCapitalization: TextCapitalization.characters,
+                inputFormatters: [LengthLimitingTextInputFormatter(12)],
+                decoration: InputDecoration(labelText: tr('Kennzeichen (optional)'), hintText: 'B-TX 1234')),
             const SizedBox(height: 16),
             TextFormField(controller: note, enabled: !busy, maxLength: 250,
                 decoration: InputDecoration(labelText: tr('Notiz (optional)'))),

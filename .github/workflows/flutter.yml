@@ -28,7 +28,8 @@ jobs:
       - name: Firebase live prüfen (temporäre Konten)
         run: node tool/verify-firebase.mjs
       - name: Web bauen
-        run: flutter build web --release --no-web-resources-cdn
+        # No offline cache: phones always load the newest version.
+        run: flutter build web --release --no-web-resources-cdn --pwa-strategy=none
       - name: Firebase Hosting und Regeln veröffentlichen
         # Needs the repository secret FIREBASE_SERVICE_ACCOUNT (service account
         # JSON); without it this step only prints a notice.
