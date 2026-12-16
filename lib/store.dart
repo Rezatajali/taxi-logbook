@@ -45,12 +45,23 @@ class LogbookStore extends ChangeNotifier {
     await preferences.setInt(weeklyGoalKey, cents);
     notifyListeners();
   }
-  /// Last car used, prefilled for new fares (per device).
-  String get lastKonzession => preferences.getString('last_konzession') ?? '';
-  String get lastKennzeichen => preferences.getString('last_kennzeichen') ?? '';
-  Future<void> rememberCar(String konzession, String kennzeichen) async {
-    await preferences.setString('last_konzession', konzession);
-    await preferences.setString('last_kennzeichen', kennzeichen);
+  /// Cars the driver has used: Konzession -> licence plate (per device).
+  Map<String, String> get cars {
+    try {
+      return Map<String, String>.from(jsonDecode(preferences.getString('cars') ?? '{}') as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+  /// The car new fares are recorded with ('' = none).
+  String get currentKonzession => preferences.getString('current_konzession') ?? '';
+  String get currentKennzeichen => cars[currentKonzession] ?? '';
+  Future<void> setCurrentCar(String konzession, String kennzeichen) async {
+    final all = cars;
+    if (konzession.isNotEmpty) all[konzession] = kennzeichen;
+    await preferences.setString('cars', jsonEncode(all));
+    await preferences.setString('current_konzession', konzession);
+    notifyListeners();
   }
   String get driverLabel => driverNumber.isEmpty ? tr('Fahrer') : 'Fahrer $driverNumber';
   bool saving = false;

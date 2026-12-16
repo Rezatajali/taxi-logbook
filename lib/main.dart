@@ -558,7 +558,6 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
         title: Text(widget.store.driverLabel, style: style),
         // Fares after midnight belong to the shift day; show their real date.
         subtitle: Text('${DateFormat(sameDay(trip.at, day) ? 'HH:mm' : 'dd.MM. HH:mm').format(trip.at)} · ${trip.source == 'Taxi' ? '' : '${trip.source} · '}'
-          '${trip.konzession.isEmpty ? '' : 'K ${trip.konzession} · '}'
           '${trip.payment.label}${trip.kilometers == null ? '' : ' · ${km(trip.kilometers!)} km'}',
           style: TextStyle(color: trip.deleted ? color : null,
             decoration: trip.deleted ? TextDecoration.lineThrough : null)),
@@ -625,6 +624,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       title(tr('Deine Fahrten'), tr('Dein Tag. Jede Fahrt im Blick.')),
       shiftBar(),
+      carLine(),
       if (widget.store.ready && pendingDateRepairs.isNotEmpty) Card(
         key: const Key('date-repair-banner'),
         color: Colors.amber.withValues(alpha: 0.18),
@@ -934,6 +934,41 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
     );
   }
 
+  String carText(String konzession, String plate) =>
+      plate.isEmpty ? 'K $konzession' : 'K $konzession · $plate';
+
+  /// Which car was used on the shown day (or the current car today).
+  Widget carLine() {
+    final store = widget.store;
+    final dayTrips = tripsOnDay(store.trips, day, store.shifts).where((t) => !t.deleted);
+    final used = <String, String>{
+      for (final t in dayTrips) if (t.konzession.isNotEmpty) t.konzession: t.kennzeichen,
+    };
+    if (used.isEmpty && DateUtils.isSameDay(day, DateTime.now()) && store.currentKonzession.isNotEmpty) {
+      used[store.currentKonzession] = store.currentKennzeichen;
+    }
+    return InkWell(
+      key: const Key('car-line'),
+      borderRadius: BorderRadius.circular(14),
+      onTap: changeCar,
+      child: Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Row(children: [
+        Icon(Icons.local_taxi_outlined, size: 20, color: primary),
+        const SizedBox(width: 8),
+        Expanded(child: Text(used.isEmpty ? tr('Kein Fahrzeug gewählt – tippen zum Eintragen')
+            : used.entries.map((e) => carText(e.key, e.value)).join(', '),
+          style: TextStyle(fontWeight: FontWeight.w700, color: used.isEmpty ? muted : ink))),
+      ])),
+    );
+  }
+
+  /// Choose the car (Konzession + plate) for new fares; known plates fill in.
+  Future<void> changeCar() async {
+    final result = await showDialog<(String, String)>(context: context,
+      builder: (_) => CarDialog(cars: widget.store.cars, current: widget.store.currentKonzession));
+    if (result == null || !mounted) return;
+    await widget.store.setCurrentCar(result.$1, result.$2);
+  }
+
   /// Shows [d] in the Fahrten tab with all its fares.
   void openDay(DateTime d) => setState(() { day = d; tab = 0; });
 
@@ -948,7 +983,7 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
       children: [
         for (final d in days) Builder(builder: (context) {
           final daySummary = TripSummary(tripsOnDay(store.trips, d, store.shifts), shifts: store.shifts);
-          final cars = {for (final t in daySummary.trips) if (t.konzession.isNotEmpty) 'K ${t.konzession}'};
+          final cars = {for (final t in daySummary.trips) if (t.konzession.isNotEmpty) carText(t.konzession, t.kennzeichen)};
           return ListTile(
             key: ValueKey('work-day-${d.day}'),
             contentPadding: EdgeInsets.zero,
@@ -1038,6 +1073,13 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
               onPressed: widget.store.saving || !widget.store.ready ? null : changeDriverNumber,
               icon: const Icon(Icons.badge_outlined), label: Text(tr('Nummer ändern'))),
           ])),
+        Card(child: ListTile(key: const Key('car-setting'),
+          leading: const Icon(Icons.local_taxi_outlined),
+          title: Text(tr('Fahrzeug')),
+          subtitle: Text(widget.store.currentKonzession.isEmpty ? tr('Aus')
+              : carText(widget.store.currentKonzession, widget.store.currentKennzeichen)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: changeCar)),
         Card(child: ListTile(key: const Key('daily-goal-setting'),
           leading: const Icon(Icons.flag_outlined),
           title: Text(tr('Tagesziel')),
@@ -1262,8 +1304,6 @@ class _TripEditorState extends State<TripEditor> {
   final form = GlobalKey<FormState>();
   late final TextEditingController amount;
   late final TextEditingController tip;
-  late final TextEditingController konzession;
-  late final TextEditingController kennzeichen;
   late final TextEditingController distance;
   late final TextEditingController note;
   late DateTime at;
@@ -1308,9 +1348,6 @@ class _TripEditorState extends State<TripEditor> {
     tripId = trip?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
     amount = TextEditingController(text: trip == null ? ''
         : (trip.cents / 100).toStringAsFixed(2).replaceAll('.', ','));
-    // New fares reuse the last car, edits keep their own.
-    konzession = TextEditingController(text: trip?.konzession ?? widget.store.lastKonzession);
-    kennzeichen = TextEditingController(text: trip?.kennzeichen ?? widget.store.lastKennzeichen);
     tip = TextEditingController(text: (trip?.tipCents ?? 0) == 0 ? ''
         : (trip!.tipCents / 100).toStringAsFixed(2).replaceAll('.', ','));
     distance = TextEditingController(text: trip?.kilometers == null ? ''
@@ -1327,8 +1364,6 @@ class _TripEditorState extends State<TripEditor> {
   void dispose() {
     amount.dispose();
     tip.dispose();
-    konzession.dispose();
-    kennzeichen.dispose();
     distance.dispose();
     note.dispose();
     super.dispose();
@@ -1347,11 +1382,11 @@ class _TripEditorState extends State<TripEditor> {
         payment: payment,
         kilometers: parseKilometers(distance.text),
         note: note.text.trim(),
-        konzession: konzession.text.trim(),
-        kennzeichen: kennzeichen.text.trim().toUpperCase(),
+        // New fares get the current car from Profil; edits keep their car.
+        konzession: widget.trip?.konzession ?? widget.store.currentKonzession,
+        kennzeichen: widget.trip?.kennzeichen ?? widget.store.currentKennzeichen,
       );
       await widget.store.saveTrip(saved);
-      await widget.store.rememberCar(saved.konzession, saved.kennzeichen);
       if (mounted) Navigator.pop(context, widget.trip == null ? saved : null);
     } catch (_) {
       if (mounted) {
@@ -1442,17 +1477,6 @@ class _TripEditorState extends State<TripEditor> {
               validator: (v) => (v ?? '').trim().isNotEmpty && parseCents(v!) == null
                   ? tr('Trinkgeld größer als 0 oder leer lassen.') : null,
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const Key('konzession'),
-              controller: konzession,
-              enabled: !busy,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-              decoration: InputDecoration(labelText: tr('Konzession (optional)'),
-                helperText: tr('Wird für die nächsten Fahrten übernommen.'),
-                prefixIcon: const Icon(Icons.local_taxi_outlined)),
-            ),
             const SizedBox(height: 16),
             Wrap(spacing: 12, runSpacing: 8, children: [
               OutlinedButton.icon(key: const Key('trip-date'),
@@ -1529,11 +1553,6 @@ class _TripEditorState extends State<TripEditor> {
                   ? tr('Bitte eine Strecke größer als 0 und bis 10.000 km eingeben.') : null,
             ),
             ],
-            const SizedBox(height: 16),
-            TextFormField(key: const Key('kennzeichen'), controller: kennzeichen, enabled: !busy,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: [LengthLimitingTextInputFormatter(12)],
-                decoration: InputDecoration(labelText: tr('Kennzeichen (optional)'), hintText: 'B-TX 1234')),
             const SizedBox(height: 16),
             TextFormField(controller: note, enabled: !busy, maxLength: 250,
                 decoration: InputDecoration(labelText: tr('Notiz (optional)'))),
@@ -1690,4 +1709,59 @@ class _DateRepairDialogState extends State<DateRepairDialog> {
       ],
     );
   }
+}
+
+/// Konzession + licence plate. Typing a known Konzession fills in its plate.
+class CarDialog extends StatefulWidget {
+  const CarDialog({super.key, required this.cars, required this.current});
+  final Map<String, String> cars;
+  final String current;
+  @override
+  State<CarDialog> createState() => _CarDialogState();
+}
+
+class _CarDialogState extends State<CarDialog> {
+  late final konzession = TextEditingController(text: widget.current);
+  late final plate = TextEditingController(text: widget.cars[widget.current] ?? '');
+
+  @override
+  void dispose() { konzession.dispose(); plate.dispose(); super.dispose(); }
+
+  void pick(String k) => setState(() { konzession.text = k; plate.text = widget.cars[k] ?? ''; });
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(tr('Fahrzeug')),
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('Neue Fahrten werden mit diesem Fahrzeug gespeichert.'), style: const TextStyle(fontSize: 13)),
+        if (widget.cars.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final k in widget.cars.keys) ChoiceChip(key: ValueKey('car-$k'),
+              label: Text('K $k'), selected: konzession.text == k, onSelected: (_) => pick(k)),
+          ]),
+        ],
+        const SizedBox(height: 12),
+        TextField(key: const Key('car-konzession'), controller: konzession, keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+          decoration: InputDecoration(labelText: tr('Konzession')),
+          onChanged: (value) {
+            final known = widget.cars[value.trim()];
+            if (known != null) setState(() => plate.text = known);
+          }),
+        const SizedBox(height: 12),
+        TextField(key: const Key('car-plate'), controller: plate,
+          textCapitalization: TextCapitalization.characters,
+          inputFormatters: [LengthLimitingTextInputFormatter(12)],
+          decoration: InputDecoration(labelText: tr('Kennzeichen (optional)'), hintText: 'B-TX 1234')),
+      ])),
+    actions: [
+      if (widget.current.isNotEmpty) TextButton(key: const Key('car-none'),
+        onPressed: () => Navigator.pop(context, ('', '')), child: Text(tr('Kein Fahrzeug'))),
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Abbrechen'))),
+      FilledButton(key: const Key('car-save'), onPressed: () => Navigator.pop(context,
+          (konzession.text.trim(), plate.text.trim().toUpperCase())), child: Text(tr('Speichern'))),
+    ],
+  );
 }
