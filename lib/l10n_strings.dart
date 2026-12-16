@@ -271,4 +271,5 @@ const translations = <String, List<String>>{
   'Schichten nachtragen oder korrigieren': ['Add or correct shifts', 'ثبت یا اصلاح شیفت‌ها', 'Vardiya ekle veya düzelt', 'إضافة الورديات أو تصحيحها'],
   'Normal': ['Regular', 'عادی', 'Normal', 'عادي'],
   'davon Uber Bar': ['incl. Uber cash', 'شامل اوبر نقدی', 'Uber nakit dahil', 'منها أوبر نقدًا'],
+  'Arbeitstage': ['Working days', 'روزهای کاری', 'Çalışma günleri', 'أيام العمل'],
 };

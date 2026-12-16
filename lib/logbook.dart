@@ -366,3 +366,14 @@ int goalStreak(Iterable<Trip> trips, Iterable<ShiftRecord> shifts, int goalCents
   }
   return (weekday: byWeekday.first.key, averageCents: byWeekday.first.value, fromHour: bestHour);
 }
+
+/// Working days in [month]: days with at least one fare (by shift day) or
+/// with a shift that started that day.
+int workDaysInMonth(Iterable<Trip> trips, Iterable<ShiftRecord> shifts, DateTime month) {
+  final days = <DateTime>{
+    for (final t in trips.where((t) => !t.deleted)) workDayOf(t.at, shifts),
+    for (final s in shifts)
+      DateTime(s.start.toLocal().year, s.start.toLocal().month, s.start.toLocal().day),
+  };
+  return days.where((d) => d.year == month.year && d.month == month.month).length;
+}
