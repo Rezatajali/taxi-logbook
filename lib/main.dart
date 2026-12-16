@@ -730,6 +730,8 @@ class _LogbookHomeState extends State<LogbookHome> with WidgetsBindingObserver {
       heroCard(tr('Monatsumsatz'), summary.totalCents,
           '${summary.trips.length} Fahrten · ${summary.workingDays} Tage mit Fahrten'),
       metrics([
+        (tr('Arbeitstage'), '${workDaysInMonth(widget.store.trips, widget.store.shifts, month)}',
+          Icons.event_available_outlined),
         (tr('Ø Tag mit Fahrten'), money(summary.averageWorkingDayCents), Icons.trending_up),
         (tr('Bar erhalten'), money(summary.cashCents), Icons.payments_outlined),
         ('Uber\n${tr('davon Uber Bar')} ${money(summary.uberCashCents)}', money(summary.uberCents),

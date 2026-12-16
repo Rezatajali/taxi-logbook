@@ -185,4 +185,17 @@ void main() {
     expect(find.text('Normal'), findsOneWidget);
     expect(find.text('Taxi'), findsNothing);
   });
+
+  test('Working days count days with fares or shifts in the month', () {
+    Trip on(DateTime at) => Trip(id: '$at', at: at, cents: 1000, source: 'Taxi', payment: PaymentMethod.cash);
+    final shifts = [
+      // Night shift 30.11. 20:00 -> 01.12. 03:00: the 01:00 fare belongs to November.
+      ShiftRecord(id: 'n', start: DateTime(2026, 11, 30, 20), end: DateTime(2026, 12, 1, 3)),
+      ShiftRecord(id: 'e', start: DateTime(2026, 12, 5, 8), end: DateTime(2026, 12, 5, 9)), // shift without fares
+    ];
+    final trips = [on(DateTime(2026, 12, 1, 1)), on(DateTime(2026, 12, 2, 10)), on(DateTime(2026, 12, 2, 12)),
+      on(DateTime(2026, 12, 3, 10))];
+    expect(workDaysInMonth(trips, shifts, DateTime(2026, 12)), 3); // 2., 3., 5.
+    expect(workDaysInMonth(trips, shifts, DateTime(2026, 11)), 1); // 30.
+  });
 }
